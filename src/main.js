@@ -1,10 +1,10 @@
 // Reverse: das Rückwärts-Sprechspiel.
 //
 // Ablauf einer Runde (ein Handy, das herumgereicht wird):
-//   1 geheim      Der Vorgeber nimmt im Nebenraum einen Satz auf und hört ihn rückwärts an, bis er ihn nachsprechen kann.
-//   2 vorfuehren  Vor allen spricht er das Rückwärts-Gehörte nach. Rückwärts abgespielt klingt es fast wie das Original.
-//   3 raten       Wer will, nimmt einen eigenen Versuch auf und spielt ihn rückwärts ab. Tipps kann man notieren.
-//   4 aufloesung  Das Original wird abgespielt, richtige Tipps bekommen Punkte.
+//   1 geheim      Der Vorgeber nimmt heimlich ein Wort oder einen kurzen Satz auf. Die App dreht es um.
+//   2 raten       Die Mitspieler hören nur die umgedrehte Aufnahme (beliebig oft), sprechen sie nach und hören
+//                 ihre eigene Aufnahme rückwärts: so wird das Wort verständlich. Neu aufnehmen geht beliebig oft.
+//   3 aufloesung  Das Original wird vorwärts abgespielt, richtige Tipps bekommen Punkte.
 //
 // Aufnahmen bleiben nur im Speicher dieses Geräts, bis die Seite neu geladen wird. Gespeichert werden
 // nur die Namen und Punkte der Spieler (localStorage).
@@ -24,15 +24,14 @@ const S = {
   spieler: [],          // { name, punkte }
   runde: 0,
   vorgeber: 0,          // Index in spieler
-  schritt: 'start',     // start | geheim | vorfuehren | raten | aufloesung | ende
-  original: null,       // Clip
-  raetsel: null,        // Clip
-  versuche: [],         // { id, name, clip, tipp }
+  schritt: 'start',     // start | geheim | raten | aufloesung | ende
+  original: null,       // Clip: die Aufnahme des Vorgebers (die Mitspieler hören sie nur rückwärts)
+  versuche: [],         // { id, name, clip, tipp }, je Spieler höchstens einer (neu aufnehmen ersetzt ihn)
   wer: '',              // wer nimmt gerade einen Versuch auf
   loesung: '',          // was war der Satz (tippt der Vorgeber bei der Auflösung)
   richtig: new Set(),   // Namen mit richtigem Tipp
-  langsam: false,       // Üben: 0,8-fache Geschwindigkeit
-  schleife: false,      // Üben: endlos wiederholen
+  langsam: false,       // Rätsel anhören: 0,8-fache Geschwindigkeit
+  schleife: false,      // Rätsel anhören: endlos wiederholen
   hilfe: false,
 };
 const clips = new Map(); // id -> Clip
@@ -89,7 +88,7 @@ const ICON = {
 function sek(t) { return `${t.toFixed(1).replace('.', ',')} s`; }
 
 function schritte() {
-  const liste = [['geheim', 'Geheim'], ['vorfuehren', 'Vorführen'], ['raten', 'Raten'], ['aufloesung', 'Auflösung']];
+  const liste = [['geheim', 'Aufnehmen'], ['raten', 'Nachsprechen'], ['aufloesung', 'Auflösung']];
   const pos = liste.findIndex(([k]) => k === S.schritt);
   return `<ol class="steps" aria-label="Ablauf der Runde">${liste.map(([k, t], i) =>
     `<li class="${i < pos ? 'done' : i === pos ? 'now' : ''}" ${i === pos ? 'aria-current="step"' : ''}><span>${i + 1}</span>${t}</li>`).join('')}</ol>`;
@@ -102,7 +101,7 @@ function kopf() {
   </header>${schritte()}`;
 }
 
-/** großer Aufnahmeknopf für ziel ('original' | 'raetsel' | 'versuch') */
+/** großer Aufnahmeknopf für ziel ('original' | 'versuch') */
 function recKnopf(ziel, text) {
   const an = aufnahme?.ziel === ziel;
   return `<div class="rec-wrap">
@@ -114,20 +113,30 @@ function recKnopf(ziel, text) {
   </div>`;
 }
 
-/** Karte für einen Clip mit Wellenform und Knöpfen. haupt: welcher Knopf groß ist ('rueck' | 'vor') */
-function clipKarte(clip, { titel = '', haupt = 'rueck', neu = '', klein = false } = {}) {
+/**
+ * Karte für einen Clip mit Wellenform und Knöpfen. haupt: welcher Knopf groß ist ('rueck' | 'vor').
+ * nur: nur diese Richtung anbieten (das Rätsel gibt es für die Mitspieler nur rückwärts), mit eigener Beschriftung.
+ * neu: HTML eines Knopfs zum Neuaufnehmen.
+ */
+function clipKarte(clip, { titel = '', haupt = 'rueck', neu = '', klein = false, nur = '', nurText = '' } = {}) {
   clips.set(clip.id, clip);
   const p = playing();
   const an = (d) => p && p.id === clip.id && p.richtung === d;
-  const knopf = (d, gross) => `<button class="play ${d} ${gross ? 'big' : ''} ${an(d) ? 'on' : ''}" data-act="play" data-clip="${clip.id}" data-dir="${d}">
-      ${an(d) ? ICON.pause : ICON[d]}<span>${d === 'rueck' ? 'Rückwärts' : 'Normal'}</span></button>`;
+  const knopf = (d, gross, text) => {
+    const icon = nur ? 'vor' : d; // das Rätsel zeigt ein schlichtes Abspielen-Zeichen
+    return `<button class="play ${d} ${gross ? 'big' : ''} ${an(d) ? 'on' : ''}" data-act="play" data-clip="${clip.id}" data-dir="${d}" data-icon="${icon}">
+      ${an(d) ? ICON.pause : ICON[icon]}<span>${text || (d === 'rueck' ? 'Rückwärts' : 'Normal')}</span></button>`;
+  };
+  const knoepfe = nur ? knopf(nur, true, nurText)
+    : haupt === 'rueck' ? knopf('rueck', true) + knopf('vor', false) : knopf('vor', true) + knopf('rueck', false);
   return `<div class="clip ${klein ? 'small' : ''}" data-clipcard="${clip.id}">
     ${titel ? `<div class="clip-title"><b>${titel}</b><small>${sek(clip.dauer)}</small></div>` : ''}
-    <canvas class="wave" data-wave="${clip.id}" height="64" aria-hidden="true"></canvas>
-    <div class="clip-btns">${haupt === 'rueck' ? knopf('rueck', true) + knopf('vor', false) : knopf('vor', true) + knopf('rueck', false)}</div>
-    ${neu ? `<button class="btn ghost mini" data-act="neu" data-ziel="${neu}">Neu aufnehmen</button>` : ''}
+    <canvas class="wave" data-wave="${clip.id}" ${nur === 'rueck' ? 'data-gespiegelt="1"' : ''} height="64" aria-hidden="true"></canvas>
+    <div class="clip-btns">${knoepfe}</div>
+    ${neu}
   </div>`;
 }
+const neuKnopf = (attr) => `<button class="btn ghost mini" ${attr}>Neu aufnehmen</button>`;
 
 function uebenLeiste() {
   return `<div class="toggles">
@@ -161,10 +170,9 @@ function startSeite() {
     <details class="card how" ${S.hilfe ? 'open' : ''}>
       <summary>So geht's</summary>
       <ol>
-        <li><b>Geheim:</b> Der Vorgeber geht kurz raus, nimmt einen Satz auf und hört ihn rückwärts an, bis er ihn nachsprechen kann.</li>
-        <li><b>Vorführen:</b> Zurück bei allen spricht er das Rückwärts-Kauderwelsch nach. Die App nimmt es auf.</li>
-        <li><b>Rückwärts abspielen:</b> Umgedreht klingt das Kauderwelsch fast wie der Originalsatz. Wer erkennt ihn?</li>
-        <li><b>Versuche:</b> Wer will, spricht selbst nach und spielt den eigenen Versuch rückwärts ab.</li>
+        <li><b>Aufnehmen:</b> Wer vorgibt, nimmt heimlich ein Wort oder einen kurzen Satz auf. Die App dreht die Aufnahme um.</li>
+        <li><b>Anhören:</b> Das Handy geht reihum. Die anderen hören nur die umgedrehte Aufnahme, so oft sie wollen.</li>
+        <li><b>Nachsprechen:</b> Jeder spricht das Rückwärts-Kauderwelsch nach. Die App spielt die eigene Aufnahme rückwärts ab, und plötzlich wird das Wort verständlich. Neu aufnehmen geht beliebig oft.</li>
         <li><b>Auflösung:</b> Das Original wird abgespielt. Richtiger Tipp: 2 Punkte. Der Vorgeber bekommt 1 Punkt, wenn jemand richtig lag.</li>
       </ol>
       <p class="muted">Aufnahmen bleiben nur auf diesem Handy und sind nach dem Neuladen weg. Nichts wird hochgeladen.</p>
@@ -175,49 +183,38 @@ function startSeite() {
 function geheimSeite() {
   return `${kopf()}<section class="step">
     <p class="kicker">Psst … nur für ${esc(vorgeberName())}</p>
-    <h1>Geh kurz raus und nimm einen Satz auf.</h1>
-    <p class="muted">Zum Beispiel ein Sprichwort, einen Filmtitel oder „Ich hätte gern eine Pizza“. Kurz ist leichter.</p>
+    <h1>Nimm heimlich ein Wort oder einen kurzen Satz auf.</h1>
+    <p class="muted">Die anderen bekommen deine Aufnahme nur rückwärts zu hören. Kurz ist leichter, zum Beispiel „Bananenbrot“ oder „Guten Morgen“.</p>
     ${S.original
-      ? `${clipKarte(S.original, { titel: 'Deine Geheim-Aufnahme', haupt: 'rueck', neu: 'original' })}
-         <p class="hint">Hör sie dir <b>rückwärts</b> an, bis du das Kauderwelsch nachsprechen kannst.</p>
-         ${uebenLeiste()}
-         <button class="btn primary huge" data-act="weiter" data-zu="vorfuehren">Geübt, zurück zu den anderen</button>`
-      : recKnopf('original', 'Tippen und Satz aufnehmen')}
-  </section>`;
-}
-
-function vorfuehrenSeite() {
-  return `${kopf()}<section class="step">
-    <p class="kicker">Jetzt vor allen</p>
-    <h1>Sprich das Rückwärts-Gehörte nach.</h1>
-    ${S.raetsel
-      ? `${clipKarte(S.raetsel, { titel: `Rätsel von ${esc(vorgeberName())}`, haupt: 'rueck', neu: 'raetsel' })}
-         <p class="hint">Drückt <b>Rückwärts</b>: Was hört ihr?</p>
-         <button class="btn primary huge" data-act="weiter" data-zu="raten">Raten lassen</button>`
-      : `${recKnopf('raetsel', 'Tippen und vor allen nachsprechen')}
-         <p class="muted center">Normal abgespielt klingt es nach Kauderwelsch, rückwärts nach dem Original.</p>`}
-    ${S.original ? `<button class="btn ghost mini center" data-act="spicken">Geheim-Aufnahme noch mal üben (nur ${esc(vorgeberName())}!)</button>` : ''}
-    <div id="spicken"></div>
+      ? `${clipKarte(S.original, { titel: 'Deine Aufnahme', haupt: 'rueck', neu: neuKnopf('data-act="neu-original"') })}
+         <p class="hint">So hören es die anderen: <b>Rückwärts</b>.</p>
+         <button class="btn primary huge" data-act="weiter" data-zu="raten">Fertig, Handy weitergeben</button>`
+      : recKnopf('original', 'Tippen und heimlich aufnehmen')}
   </section>`;
 }
 
 function ratenSeite() {
   const namen = mitspieler();
-  if (!S.wer || ![...namen, 'Gast'].includes(S.wer)) S.wer = namen[0] || 'Gast';
-  const chips = [...namen, 'Gast'].map((n) => `<button class="chip ${S.wer === n ? 'on' : ''}" data-act="wer" data-name="${esc(n)}" aria-pressed="${S.wer === n}">${esc(n)}</button>`).join('');
+  const alle = [...namen, 'Gast'];
+  if (!alle.includes(S.wer)) S.wer = namen[0] || 'Gast';
+  const hat = (n) => S.versuche.some((v) => v.name === n);
+  const chips = alle.map((n) => `<button class="chip ${S.wer === n ? 'on' : ''}" data-act="wer" data-name="${esc(n)}" aria-pressed="${S.wer === n}">${esc(n)}${hat(n) ? ' ✓' : ''}</button>`).join('');
   const versuche = S.versuche.map((v) => `<li class="attempt">
       <div class="attempt-head"><b>${esc(v.name)}</b>
-        <button class="icon-btn small" data-act="versuch-weg" data-id="${v.id}" aria-label="Versuch von ${esc(v.name)} löschen">${ICON.x}</button></div>
-      ${clipKarte(v.clip, { haupt: 'rueck', klein: true })}
-      <input class="tipp" data-tipp="${v.id}" type="text" maxlength="80" placeholder="Tipp: Was ist der Satz?" value="${esc(v.tipp)}" aria-label="Tipp von ${esc(v.name)}" />
+        <button class="icon-btn small" data-act="versuch-weg" data-id="${v.id}" aria-label="Aufnahme von ${esc(v.name)} löschen">${ICON.x}</button></div>
+      ${clipKarte(v.clip, { haupt: 'rueck', klein: true, neu: neuKnopf(`data-act="neu-versuch" data-name="${esc(v.name)}"`) })}
+      <input class="tipp" data-tipp="${v.id}" type="text" maxlength="80" placeholder="Was verstehst du?" value="${esc(v.tipp)}" aria-label="Tipp von ${esc(v.name)}" />
     </li>`).join('');
   return `${kopf()}<section class="step">
-    ${clipKarte(S.raetsel, { titel: `Rätsel von ${esc(vorgeberName())}`, haupt: 'rueck', klein: true })}
+    <p class="kicker">Rätsel von ${esc(vorgeberName())}</p>
+    <h1>Hör gut hin und sprich es nach.</h1>
+    ${clipKarte(S.original, { titel: 'Das Rätsel', nur: 'rueck', nurText: 'Rätsel anhören' })}
+    ${uebenLeiste()}
     <div class="card">
-      <h2>Selbst versuchen</h2>
-      <p class="muted">Sprich das Rätsel nach und spiel deinen Versuch rückwärts ab.</p>
-      <div class="chips" role="group" aria-label="Wer versucht es?">${chips}</div>
-      ${recKnopf('versuch', `${S.wer}: Versuch aufnehmen`)}
+      <h2>Wer ist dran?</h2>
+      <div class="chips" role="group" aria-label="Wer spricht nach?">${chips}</div>
+      ${recKnopf('versuch', hat(S.wer) ? `${S.wer}: neu aufnehmen` : `${S.wer}: nachsprechen`)}
+      <p class="muted center">Deine Aufnahme wird gleich danach rückwärts abgespielt. So wird das Wort verständlich.</p>
     </div>
     ${S.versuche.length ? `<ul class="attempts">${versuche}</ul>` : ''}
     <button class="btn primary huge" data-act="weiter" data-zu="aufloesung">Auflösen</button>
@@ -256,7 +253,7 @@ function endeSeite() {
   </section>`;
 }
 
-const SEITEN = { start: startSeite, geheim: geheimSeite, vorfuehren: vorfuehrenSeite, raten: ratenSeite, aufloesung: aufloesungSeite, ende: endeSeite };
+const SEITEN = { start: startSeite, geheim: geheimSeite, raten: ratenSeite, aufloesung: aufloesungSeite, ende: endeSeite };
 
 function render({ nachOben = false } = {}) {
   const el = $('screen');
@@ -280,14 +277,18 @@ function zeichne(canvas, fortschritt = null) {
   const css = getComputedStyle(document.documentElement);
   const grund = css.getPropertyValue('--wave').trim() || '#3b3157';
   const farbe = fortschritt?.richtung === 'rueck' ? css.getPropertyValue('--pink').trim() : css.getPropertyValue('--cyan').trim();
-  const n = clip.peaks.length;
+  // das Rätsel zeigt die umgedrehte Welle und läuft von links nach rechts
+  const gespiegelt = canvas.dataset.gespiegelt === '1';
+  const peaks = gespiegelt ? [...clip.peaks].reverse() : clip.peaks;
+  const richtung = gespiegelt ? 'vor' : fortschritt?.richtung;
+  const n = peaks.length;
   const bw = w / n;
   for (let i = 0; i < n; i++) {
     // rückwärts läuft der Fortschritt von rechts nach links
     const x = i / n;
     let aktiv = false;
-    if (fortschritt) aktiv = fortschritt.richtung === 'rueck' ? x >= 1 - fortschritt.anteil : x <= fortschritt.anteil;
-    const v = Math.max(0.06, clip.peaks[i]);
+    if (fortschritt) aktiv = richtung === 'rueck' ? x >= 1 - fortschritt.anteil : x <= fortschritt.anteil;
+    const v = Math.max(0.06, peaks[i]);
     const bh = v * (h - 6);
     g.fillStyle = aktiv ? farbe : grund;
     g.beginPath();
@@ -304,7 +305,7 @@ onPlayback((st) => {
   if (!st) {
     zeichneAlle();
     // Knöpfe zurück auf Abspielen
-    document.querySelectorAll('button.play.on').forEach((b) => { b.classList.remove('on'); b.firstElementChild.outerHTML = ICON[b.dataset.dir]; });
+    document.querySelectorAll('button.play.on').forEach((b) => { b.classList.remove('on'); b.firstElementChild.outerHTML = ICON[b.dataset.icon || b.dataset.dir]; });
     return;
   }
   document.querySelectorAll(`canvas[data-wave="${st.id}"]`).forEach((c) => zeichne(c, st));
@@ -355,11 +356,16 @@ async function aufnahmeBeenden() {
     return;
   }
   if (a.ziel === 'original') S.original = clip;
-  else if (a.ziel === 'raetsel') S.raetsel = clip;
-  else if (a.ziel === 'versuch') S.versuche.unshift({ id: clip.id, name: S.wer || 'Gast', clip, tipp: '' });
+  else if (a.ziel === 'versuch') {
+    // je Spieler eine Aufnahme: neu aufnehmen ersetzt die alte, der Tipp bleibt
+    const name = S.wer || 'Gast';
+    const alt = S.versuche.find((v) => v.name === name);
+    S.versuche = S.versuche.filter((v) => v !== alt);
+    S.versuche.unshift({ id: clip.id, name, clip, tipp: alt?.tipp || '' });
+  }
   render();
-  // gleich zum Hören: die wichtigste Richtung sofort abspielen
-  if (a.ziel === 'original' || a.ziel === 'versuch') abspielen(clip, 'rueck');
+  // gleich zum Hören: rückwärts, denn darum geht es
+  abspielen(clip, 'rueck');
 }
 
 function aufnahmeVerwerfen() {
@@ -370,13 +376,13 @@ function aufnahmeVerwerfen() {
 
 function abspielen(clip, richtung) {
   audioCtx();
-  const ueben = S.schritt === 'geheim';
+  const ueben = S.schritt === 'raten' && clip === S.original; // Rätsel anhören: langsamer und endlos möglich
   const lief = play(clip, richtung, { rate: ueben && S.langsam ? 0.8 : 1, loop: ueben && S.schleife });
   // Knöpfe dieses Clips umschalten, ohne alles neu zu zeichnen
   document.querySelectorAll('button.play').forEach((b) => {
     const an = lief && b.dataset.clip === clip.id && b.dataset.dir === richtung;
     b.classList.toggle('on', an);
-    b.firstElementChild.outerHTML = an ? ICON.pause : ICON[b.dataset.dir];
+    b.firstElementChild.outerHTML = an ? ICON.pause : ICON[b.dataset.icon || b.dataset.dir];
   });
 }
 
@@ -386,7 +392,7 @@ function neueRunde() {
   stop();
   S.vorgeber %= S.spieler.length;
   S.runde += 1;
-  Object.assign(S, { schritt: 'geheim', original: null, raetsel: null, versuche: [], wer: '', loesung: '', richtig: new Set() });
+  Object.assign(S, { schritt: 'geheim', original: null, versuche: [], wer: '', loesung: '', richtig: new Set() });
   clips.clear();
   sichern();
   wachHalten(true);
@@ -395,8 +401,7 @@ function neueRunde() {
 
 function weiter(zu) {
   stop();
-  if (zu === 'vorfuehren' && !S.original) return;
-  if (zu === 'raten' && !S.raetsel) return;
+  if (zu === 'raten' && !S.original) return;
   S.schritt = zu;
   render({ nachOben: true });
 }
@@ -414,7 +419,7 @@ function zumStart() {
   stop();
   aufnahme?.handle?.cancel();
   aufnahme = null;
-  Object.assign(S, { schritt: 'start', original: null, raetsel: null, versuche: [], richtig: new Set() });
+  Object.assign(S, { schritt: 'start', original: null, versuche: [], richtig: new Set() });
   clips.clear();
   wachHalten(false);
   render({ nachOben: true });
@@ -432,23 +437,11 @@ $('screen').addEventListener('click', (e) => {
       break;
     case 'rec-abbrechen': aufnahmeVerwerfen(); break;
     case 'play': { const c = clips.get(b.dataset.clip); if (c) abspielen(c, b.dataset.dir); break; }
-    case 'neu':
-      stop();
-      if (b.dataset.ziel === 'original') S.original = null;
-      if (b.dataset.ziel === 'raetsel') S.raetsel = null;
-      render();
-      break;
+    case 'neu-original': stop(); S.original = null; render(); break;
+    case 'neu-versuch': if (!aufnahme) { S.wer = b.dataset.name; aufnahmeStarten('versuch'); } break;
     case 'langsam': S.langsam = !S.langsam; stop(); render(); break;
     case 'schleife': S.schleife = !S.schleife; stop(); render(); break;
     case 'weiter': weiter(b.dataset.zu); break;
-    case 'spicken': {
-      const box = $('spicken');
-      if (box.innerHTML) { stop(); box.innerHTML = ''; break; }
-      if (!confirm(`Nur ${vorgeberName()} darf zuhören. Weiter?`)) break;
-      box.innerHTML = clipKarte(S.original, { titel: 'Geheim-Aufnahme (psst!)', haupt: 'rueck', klein: true });
-      zeichneAlle();
-      break;
-    }
     case 'wer': S.wer = b.dataset.name; render(); break;
     case 'versuch-weg': S.versuche = S.versuche.filter((v) => v.id !== b.dataset.id); stop(); render(); break;
     case 'richtig': {

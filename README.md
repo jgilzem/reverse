@@ -4,13 +4,14 @@ Das Rückwärts-Sprechspiel fürs Handy. Eine Web-App, die man auf den Startbild
 
 ## Spielidee
 
-1. **Geheim:** Der Vorgeber geht in einen Nebenraum, nimmt einen Satz auf und hört ihn rückwärts an,
-   bis er das Kauderwelsch nachsprechen kann (zum Üben: langsamer und endlos abspielen).
-2. **Vorführen:** Zurück bei allen spricht er das Rückwärts-Gehörte nach. Die App nimmt es auf.
-   Der Knopf **Rückwärts** dreht diese Aufnahme um, und heraus kommt ungefähr der Originalsatz.
-3. **Raten:** Wer will, nimmt einen eigenen Versuch auf (das Rätsel nachsprechen) und spielt ihn rückwärts ab.
-   Tipps lassen sich notieren.
-4. **Auflösung:** Das Original wird vorwärts abgespielt. Richtiger Tipp: 2 Punkte, der Vorgeber bekommt
+Ein Handy, das reihum geht:
+
+1. **Aufnehmen:** Wer vorgibt, nimmt heimlich ein Wort oder einen kurzen Satz auf. Die App dreht die Aufnahme um.
+2. **Nachsprechen:** Die Mitspieler hören **nur die umgedrehte Aufnahme** (beliebig oft, auf Wunsch langsamer
+   oder endlos). Jeder spricht das Rückwärts-Kauderwelsch nach. Die App spielt die eigene Aufnahme gleich
+   rückwärts ab, dabei wird das Wort verständlich. Neu aufnehmen geht beliebig oft, je Spieler zählt die letzte.
+   Was man versteht, kann man als Tipp notieren.
+3. **Auflösung:** Das Original wird vorwärts abgespielt. Richtiger Tipp: 2 Punkte, der Vorgeber bekommt
    1 Punkt, wenn jemand richtig lag. Der nächste Spieler gibt vor.
 
 Aufnahmen bleiben nur im Speicher des Geräts und sind nach dem Neuladen weg. Nichts wird hochgeladen.
