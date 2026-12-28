@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Reverse</title>
+  <meta name="description" content="Das Rückwärts-Sprechspiel: aufnehmen, umdrehen, raten." />
+  <meta name="theme-color" content="#0b0716" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Reverse" />
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <!-- Konto: oben rechts, Klick klappt Details auf -->
+  <div id="acct" class="acct hidden">
+    <button id="acctBtn" class="acct-btn" type="button" aria-expanded="false" aria-controls="acctPanel">
+      <img id="acctImg" class="hidden" alt="" referrerpolicy="no-referrer" />
+      <span id="acctName"></span>
+    </button>
+    <div id="acctPanel" class="acct-panel hidden">
+      <p id="acctMail" class="acct-mail"></p>
+      <p id="acctLast" class="acct-last"></p>
+      <button id="btnAdmin" class="btn mini hidden" type="button">Freigaben verwalten</button>
+      <button id="btnLogout" class="btn mini ghost" type="button">Abmelden</button>
+    </div>
+  </div>
+
+  <main id="screen" class="screen" aria-live="polite"></main>
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <!-- Anmeldung: nur freigeschaltete Google-Konten -->
+  <section id="gate" class="gate hidden" data-state="laden">
+    <div class="gate-box">
+      <div class="logo small" aria-label="Reverse"><span>REVERSE</span><span aria-hidden="true">REVERSE</span></div>
+      <div id="gate-laden"><p id="gate-laden-text" class="gate-note">Einen Moment …</p></div>
+      <div id="gate-login" class="hidden">
+        <p>Melde dich mit deinem Google-Konto an. Spielen kann, wen der Admin freigeschaltet hat. Den Zugang kannst du gleich nach der Anmeldung anfragen.</p>
+        <button id="btnGoogle" class="btn google" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.5c-.5-1.4-.8-3-.8-4.5s.3-3.1.8-4.5l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.7l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>Mit Google anmelden</button>
+        <p id="gate-login-error" class="gate-err" role="alert"></p>
+      </div>
+      <form id="gate-anfrage" class="hidden" autocomplete="off">
+        <p>Du bist angemeldet als <b id="gate-anfrage-mail"></b>, aber noch nicht freigeschaltet. Frag den Zugang an, der Admin bekommt deine Anfrage zu sehen.</p>
+        <label>Dein Name<input id="gate-name" type="text" maxlength="80" required /></label>
+        <label>Nachricht an den Admin (freiwillig)<textarea id="gate-nachricht" maxlength="300" rows="2" placeholder="z. B. Ich bin Max vom Spieleabend"></textarea></label>
+        <button id="btnGateAsk" class="btn primary" type="submit">Zugang anfragen</button>
+        <p id="gate-anfrage-error" class="gate-err" role="alert"></p>
+        <button id="btnGateSwitch1" class="btn ghost" type="button">Anderes Konto</button>
+      </form>
+      <div id="gate-wartet" class="hidden">
+        <p>Deine Anfrage für <b id="gate-wartet-mail"></b> ist angekommen. Sobald der Admin dich freischaltet, geht es hier von selbst weiter.</p>
+        <p id="gate-wartet-at" class="gate-note"></p>
+        <button id="btnGateRecheck" class="btn" type="button">Jetzt prüfen</button>
+        <button id="btnGateWithdraw" class="btn ghost" type="button">Anfrage zurückziehen</button>
+        <button id="btnGateSwitch2" class="btn ghost" type="button">Anderes Konto</button>
+      </div>
+      <div id="gate-fehler" class="hidden">
+        <p id="gate-fehler-text" class="gate-err"></p>
+        <button id="btnGateRetry" class="btn primary" type="button">Noch einmal versuchen</button>
+        <button id="btnGateSwitch3" class="btn ghost" type="button">Abmelden</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Admin: wer darf sich anmelden -->
+  <section id="admin" class="sheet hidden" aria-label="Freigaben verwalten">
+    <div class="sheet-box">
+      <header class="sheet-head">
+        <h2>Freigaben</h2>
+        <button id="btnAdmReload" class="btn mini" type="button">Neu laden</button>
+        <button id="btnAdmClose" class="btn mini" type="button" aria-label="Schließen">Fertig</button>
+      </header>
+      <p id="admMsg" class="adm-msg" role="status"></p>
+      <h3>Wartet auf Freigabe <span id="admWaitCount"></span></h3>
+      <ul id="admWait" class="adm-list"></ul>
+      <h3>Freigeschaltet <span id="admOkCount"></span></h3>
+      <form id="admAdd" class="adm-add" autocomplete="off">
+        <input id="admMail" type="email" placeholder="google-adresse@gmail.com" aria-label="Google-Adresse" required />
+        <input id="admName" type="text" placeholder="Name (freiwillig)" aria-label="Name" maxlength="80" />
+        <button class="btn primary" type="submit">Freischalten</button>
+      </form>
+      <ul id="admOk" class="adm-list"></ul>
+    </div>
+  </section>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
