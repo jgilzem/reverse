@@ -14,6 +14,11 @@ Ein Handy, das reihum geht:
 3. **Auflösung:** Das Original wird vorwärts abgespielt. Richtiger Tipp: 2 Punkte, der Vorgeber bekommt
    1 Punkt, wenn jemand richtig lag. Der nächste Spieler gibt vor.
 
+Aufnahme: Mono, 128 kbit/s (Opus auf Android, AAC auf dem iPhone). Die Sprachfilter des Browsers sind aus,
+weil sie Silbenanfänge und Ausklänge abschneiden, was rückwärts abgehackt klingt. Die App gleicht die Lautstärke
+danach selbst an (lauteste Stelle auf etwa -1 dB, höchstens 12-fach). Der Schalter **Laute Umgebung** auf der
+Startseite (und am Aufnahmeknopf) schaltet Echo- und Rauschunterdrückung und automatische Lautstärke wieder ein.
+
 Aufnahmen bleiben nur im Speicher des Geräts und sind nach dem Neuladen weg. Nichts wird hochgeladen.
 Gespeichert werden nur Spielernamen und Punkte (im Browser).
 

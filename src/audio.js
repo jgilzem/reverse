@@ -1,11 +1,14 @@
 // Aufnehmen, umdrehen, abspielen. Alles bleibt im Speicher des Geräts, nichts wird hochgeladen.
 //
 // Ein Clip: { id, vor, rueck, dauer, peaks }
-//   vor    AudioBuffer wie aufgenommen (Stille am Anfang und Ende abgeschnitten)
+//   vor    AudioBuffer wie aufgenommen (Stille am Anfang und Ende abgeschnitten, Lautstärke angeglichen)
 //   rueck  derselbe Ton rückwärts
 //   peaks  Lautstärke in 160 Abschnitten (0..1) für die Wellenform
 
-export const MAX_SEC = 20; // längste Aufnahme
+export const MAX_SEC = 20;          // längste Aufnahme
+export const BITRATE = 128000;     // bit/s, mehr als genug für Sprache
+const ZIEL_SPITZE = 0.89;          // Lautstärke angleichen: lauteste Stelle auf etwa -1 dB
+const MAX_VERSTAERKUNG = 12;       // höchstens 12-fach (+21,6 dB) anheben, sonst wird Rauschen laut
 
 let ctx = null;
 export function audioCtx() {
@@ -26,15 +29,20 @@ let clipNr = 0;
 
 /**
  * Startet eine Aufnahme. onLevel(0..1) meldet laufend die Lautstärke, onTime(sek) die Dauer.
+ * laut: laute Umgebung. Dann bleiben die Sprachfilter des Browsers an (Echo- und Rauschunterdrückung,
+ * automatische Lautstärke). Sonst sind sie aus: Die Filter schneiden leise Silbenanfänge und Ausklänge ab,
+ * und das klingt rückwärts abgehackt. Die Lautstärke gleicht die App danach selbst an.
  * Rückgabe: { stop(): Promise<Clip|null>, cancel() }. Nach MAX_SEC hört sie von selbst auf (onAutoStop).
  */
-export async function record({ onLevel, onTime, onAutoStop } = {}) {
+export async function record({ onLevel, onTime, onAutoStop, laut = false } = {}) {
   const ac = audioCtx();
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    audio: { echoCancellation: laut, noiseSuppression: laut, autoGainControl: laut, channelCount: 1 },
   });
   const mime = pickMime();
-  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  let rec;
+  try { rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: BITRATE }); }
+  catch { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
 
@@ -118,6 +126,24 @@ function trim(buffer) {
   return out;
 }
 
+/** Lautstärke angleichen: lauteste Stelle auf ZIEL_SPITZE, höchstens MAX_VERSTAERKUNG-fach, nie leiser machen */
+function angleichen(buffer) {
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const ch = buffer.getChannelData(c);
+    for (let i = 0; i < ch.length; i++) { const a = Math.abs(ch[i]); if (a > peak) peak = a; }
+  }
+  if (peak < 1e-4) return buffer;
+  const g = Math.min(MAX_VERSTAERKUNG, ZIEL_SPITZE / peak);
+  if (g <= 1.02) return buffer;
+  const out = audioCtx().createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const src = buffer.getChannelData(c), dst = out.getChannelData(c);
+    for (let i = 0; i < src.length; i++) dst[i] = src[i] * g;
+  }
+  return out;
+}
+
 function reversed(buffer) {
   const out = audioCtx().createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
   for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -144,7 +170,7 @@ function peaksOf(buffer, n = 160) {
 }
 
 function makeClip(raw) {
-  const vor = trim(raw);
+  const vor = angleichen(trim(raw));
   return { id: `c${++clipNr}`, vor, rueck: reversed(vor), dauer: vor.duration, peaks: peaksOf(vor) };
 }
 

@@ -33,6 +33,7 @@ const S = {
   langsam: false,       // Rätsel anhören: 0,8-fache Geschwindigkeit
   schleife: false,      // Rätsel anhören: endlos wiederholen
   hilfe: false,
+  laut: false,          // laute Umgebung: Sprachfilter des Browsers an (gespeichert)
 };
 const clips = new Map(); // id -> Clip
 let aufnahme = null;     // { ziel, handle, sek }
@@ -44,11 +45,12 @@ function laden() {
       S.spieler = d.spieler.filter((p) => p && typeof p.name === 'string').map((p) => ({ name: p.name.slice(0, 24), punkte: Number(p.punkte) || 0 }));
       S.runde = Number(d.runde) || 0;
       S.vorgeber = Number(d.vorgeber) || 0;
+      S.laut = !!d.laut;
     }
   } catch { /* privates Fenster */ }
 }
 function sichern() {
-  try { localStorage.setItem(SPEICHER, JSON.stringify({ spieler: S.spieler, runde: S.runde, vorgeber: S.vorgeber })); } catch { /* egal */ }
+  try { localStorage.setItem(SPEICHER, JSON.stringify({ spieler: S.spieler, runde: S.runde, vorgeber: S.vorgeber, laut: S.laut })); } catch { /* egal */ }
 }
 
 const vorgeberName = () => S.spieler[S.vorgeber]?.name || 'Vorgeber';
@@ -109,6 +111,7 @@ function recKnopf(ziel, text) {
       <span class="rec-ring"></span>${an ? ICON.stop : ICON.rec}
     </button>
     <p class="rec-label" id="rec-label-${ziel}">${an ? `Aufnahme läuft … <b>${sek(aufnahme.sek || 0)}</b>` : esc(text)}</p>
+    ${an ? '' : `<button class="chip small ${S.laut ? 'on' : ''}" data-act="laut" aria-pressed="${S.laut}">Laute Umgebung: ${S.laut ? 'an' : 'aus'}</button>`}
     ${an ? `<button class="btn ghost mini" data-act="rec-abbrechen">Verwerfen</button>` : ''}
   </div>`;
 }
@@ -162,6 +165,11 @@ function startSeite() {
       </form>
       ${S.spieler.length ? `<ul class="players">${liste}</ul>` : '<p class="muted">Tragt eure Namen ein. Ab zwei Leuten macht es richtig Spaß.</p>'}
       ${S.spieler.some((p) => p.punkte) ? '<button class="btn ghost mini" data-act="punkte-null">Punkte auf 0</button>' : ''}
+    </div>
+
+    <div class="card setting">
+      <div><b>Laute Umgebung</b><p class="muted">An: Der Browser filtert Hintergrundlärm und Echo heraus, etwa bei Musik oder vielen Leuten. Aus: natürlicher Klang, rückwärts deutlich besser.</p></div>
+      <button class="switch ${S.laut ? 'on' : ''}" data-act="laut" role="switch" aria-checked="${S.laut}" aria-label="Laute Umgebung"><i></i></button>
     </div>
 
     <button class="btn primary huge" data-act="runde" ${S.spieler.length ? '' : 'disabled'}>Runde starten</button>
@@ -323,6 +331,7 @@ async function aufnahmeStarten(ziel) {
   render();
   try {
     aufnahme.handle = await record({
+      laut: S.laut,
       onLevel: (l) => document.querySelector('.rec.on')?.style.setProperty('--lvl', l.toFixed(3)),
       onTime: (t) => {
         if (!aufnahme) return;
@@ -439,6 +448,7 @@ $('screen').addEventListener('click', (e) => {
     case 'play': { const c = clips.get(b.dataset.clip); if (c) abspielen(c, b.dataset.dir); break; }
     case 'neu-original': stop(); S.original = null; render(); break;
     case 'neu-versuch': if (!aufnahme) { S.wer = b.dataset.name; aufnahmeStarten('versuch'); } break;
+    case 'laut': S.laut = !S.laut; sichern(); render(); toast(S.laut ? 'Laute Umgebung an: Filter gegen Lärm und Echo sind aktiv.' : 'Laute Umgebung aus: natürlicher Klang.'); break;
     case 'langsam': S.langsam = !S.langsam; stop(); render(); break;
     case 'schleife': S.schleife = !S.schleife; stop(); render(); break;
     case 'weiter': weiter(b.dataset.zu); break;
